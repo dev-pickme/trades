@@ -1,0 +1,17 @@
+# Environment files and credentials
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+secrets.*
+
+# Local tooling and generated output
+.vercel/
+node_modules/
+dist/
+.openai/
+
+# OS metadata
+.DS_Store
+Thumbs.db
