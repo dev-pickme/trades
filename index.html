@@ -109,7 +109,7 @@
   $('#timezone').addEventListener('change',e=>{state.tz=e.target.value;setClock();renderCalendar();renderHistory()});
   $('#calendar-date').addEventListener('change',e=>{state.calendarDate=e.target.value;getCalendar()});$('#calendar-scope').addEventListener('click',()=>{state.calendarDate='';$('#calendar-date').value='';getCalendar()});
   $('#currency-toggle').addEventListener('click',()=>{if(!state.fx)return;state.currency=state.currency==='USD'?'IDR':'USD';renderPrices();renderTrades();renderHistory()});
-  $('#clear-history').addEventListener('click',()=>{if(confirm('Hapus semua paper trade history lokal?')){state.history=[];save(storeKey,[]);renderHistory()}});
+  $('#clear-history').addEventListener('click',()=>{if(cloudReady){alert('History bersama tidak dapat dihapus dari dashboard.');return}if(confirm('Hapus semua paper trade history lokal?')){state.history=[];save(storeKey,[]);renderHistory()}});
     const initial=location.hash.slice(1);if(['dashboard','calendar','history'].includes(initial))setPage(initial);$('#timezone').value=state.tz;setClock();renderHistory();connectSupabase();getCalendar();getPrices();getFx();getTechnicals();setInterval(getPrices,1000);setInterval(getCalendar,60000);setInterval(getFx,60000);setInterval(getTechnicals,60000);setInterval(setClock,1000);
 })();
 </script>
