@@ -69,7 +69,14 @@
   const storeKey='trades-paper-v1', planKey='trades-plans-v3';
   const state={prices:{},events:[],history:load(storeKey,[]),plans:load(planKey,{}),impact:'all',tz:'local',busy:false,currency:'USD',fx:0,technicals:{},calendarDate:''};
     function load(k,fallback){try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}}
-  function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+  let cloudReady=false;
+  function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}if(cloudReady)persistCloud(k,v)}
+  const historyToRow=x=>({id:x.id,symbol:x.symbol,entry:x.entry,tp:x.tp,sl:x.sl,pips:x.pips,status:x.status,event_name:x.eventName,time:x.time,closed_at:x.closedAt,close_price:x.closePrice});
+  const historyFromRow=x=>({id:x.id,symbol:x.symbol,entry:x.entry,tp:x.tp,sl:x.sl,pips:x.pips,status:x.status,eventName:x.event_name,time:x.time,closedAt:x.closed_at,closePrice:x.close_price});
+  const planToRow=x=>({id:x.id,event_id:x.eventId,event_name:x.eventName,time:x.time,symbol:x.symbol,side:x.side,entry:x.entry,tp:x.tp,sl:x.sl,pip_factor:x.pipFactor,locked_at:x.lockedAt});
+  const planFromRow=x=>({id:x.id,eventId:x.event_id,eventName:x.event_name,time:x.time,symbol:x.symbol,side:x.side,entry:x.entry,tp:x.tp,sl:x.sl,pipFactor:x.pip_factor,lockedAt:x.locked_at});
+  async function persistCloud(k,v){const table=k===storeKey?'trade_history':k===planKey?'trade_plans':null;if(!table)return;const rows=(Array.isArray(v)?v:Object.values(v)).filter(x=>x&&x.id).map(table==='trade_history'?historyToRow:planToRow);try{for(let i=0;i<rows.length;i+=300){const r=await fetch('/api/supabase?table='+table,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rows.slice(i,i+300))});if(!r.ok)throw Error('sync '+r.status)}}catch(e){console.warn('Supabase write:',e)}}
+  async function connectSupabase(){try{const [hr,pr]=await Promise.all([fetch('/api/supabase?table=trade_history',{cache:'no-store'}),fetch('/api/supabase?table=trade_plans',{cache:'no-store'})]);if(!hr.ok||!pr.ok)throw Error('cloud sync unavailable');const [remoteHistory,remotePlans]=await Promise.all([hr.json(),pr.json()]);const h=new Map((Array.isArray(remoteHistory)?remoteHistory:[]).map(x=>[x.id,historyFromRow(x)]));for(const x of state.history)h.set(x.id,x);state.history=[...h.values()].sort((a,b)=>new Date(b.closedAt||b.time||0)-new Date(a.closedAt||a.time||0)).slice(0,1000);const p=new Map((Array.isArray(remotePlans)?remotePlans:[]).map(x=>[x.id,planFromRow(x)]));for(const [id,x] of Object.entries(state.plans))p.set(id,x);state.plans=Object.fromEntries(p);try{localStorage.setItem(storeKey,JSON.stringify(state.history));localStorage.setItem(planKey,JSON.stringify(state.plans))}catch{}cloudReady=true;await Promise.all([persistCloud(storeKey,state.history),persistCloud(planKey,state.plans)]);renderHistory();renderTrades()}catch(e){console.warn('Supabase shared sync:',e)}}
   function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
   function number(v,d=2){return Number.isFinite(+v)?(+v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'}
   function fmtPrice(symbol,v){if(state.currency==='IDR'&&state.fx>0)return 'Rp '+(+v*state.fx).toLocaleString('id-ID',{maximumFractionDigits:0});return '$ '+number(v,2)}
@@ -103,7 +110,7 @@
   $('#calendar-date').addEventListener('change',e=>{state.calendarDate=e.target.value;getCalendar()});$('#calendar-scope').addEventListener('click',()=>{state.calendarDate='';$('#calendar-date').value='';getCalendar()});
   $('#currency-toggle').addEventListener('click',()=>{if(!state.fx)return;state.currency=state.currency==='USD'?'IDR':'USD';renderPrices();renderTrades();renderHistory()});
   $('#clear-history').addEventListener('click',()=>{if(confirm('Hapus semua paper trade history lokal?')){state.history=[];save(storeKey,[]);renderHistory()}});
-    const initial=location.hash.slice(1);if(['dashboard','calendar','history'].includes(initial))setPage(initial);$('#timezone').value=state.tz;setClock();renderHistory();getCalendar();getPrices();getFx();getTechnicals();setInterval(getPrices,1000);setInterval(getCalendar,60000);setInterval(getFx,60000);setInterval(getTechnicals,60000);setInterval(setClock,1000);
+    const initial=location.hash.slice(1);if(['dashboard','calendar','history'].includes(initial))setPage(initial);$('#timezone').value=state.tz;setClock();renderHistory();connectSupabase();getCalendar();getPrices();getFx();getTechnicals();setInterval(getPrices,1000);setInterval(getCalendar,60000);setInterval(getFx,60000);setInterval(getTechnicals,60000);setInterval(setClock,1000);
 })();
 </script>
 </body>
